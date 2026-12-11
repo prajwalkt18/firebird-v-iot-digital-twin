@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fire Bird V — Autonomous White-Line & IoT Digital Twin</title>
+<style>
+  :root {
+    --bg: #070a10;
+    --panel: #0e1420;
+    --border: #1e293b;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 400 14px/1.5 system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 24px 18px;
+  }
+  .wrap { max-width: 1140px; margin: 0 auto; display: grid; gap: 18px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px; gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  .badge {
+    padding: 4px 11px; border-radius: 999px; font: 600 12px/1.3 ui-monospace, monospace;
+    background: #052e16; color: var(--ok); border: 1px solid #166534;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 370px; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  canvas {
+    width: 100%; height: auto; display: block; background: #05070c;
+    border: 1px solid var(--border); border-radius: 6px; cursor: crosshair;
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  button, select {
+    background: #1e293b; color: var(--ink); border: 1px solid #334155;
+    padding: 6px 11px; border-radius: 5px; font-size: 12.5px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  .sliders { display: grid; gap: 10px; margin-bottom: 14px; }
+  .slider-row { display: grid; grid-template-columns: 105px 1fr 48px; align-items: center; gap: 8px; font-size: 12.5px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .sensors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .s-box {
+    background: #070b12; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; text-align: center; font-family: ui-monospace, monospace; font-size: 12px;
+  }
+  .s-on { border-color: var(--ok); color: var(--ok); background: rgba(74, 222, 128, 0.08); }
+  pre {
+    background: #05070c; border: 1px solid var(--border); padding: 12px; border-radius: 6px;
+    font-size: 11.5px; color: #cbd5e1; margin: 0; overflow-x: auto; line-height: 1.45;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Fire Bird V — Autonomous White-Line & IoT Digital Twin</h1>
+      <div style="font-size:12.5px;color:var(--muted);">3-Channel IR Optical Array · Differential Drive PID Control · Semantic JSON-LD Edge Telemetry</div>
+    </div>
+    <div id="state-pill" class="badge">STATE: LINE_TRACKING</div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. 2D Kinematics Arena (Click Track to Drop / Clear Ultrasonic Obstacle)</h2>
+      <canvas id="arena" width="700" height="440"></canvas>
+      <div class="toolbar">
+        <label style="font-size:12.5px;color:var(--muted);">Track Preset:
+          <select id="track-sel">
+            <option value="oval" selected>Circuit 01 — Endurance Oval</option>
+            <option value="fig8">Circuit 02 — Crossover Figure-8</option>
+            <option value="chicane">Circuit 03 — Hairpin Chicane</option>
+          </select>
+        </label>
+        <button id="toggle-btn">Pause</button>
+        <button id="reset-btn">Reset Pose</button>
+        <button id="clear-obs">Clear Obstacles</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. IR White-Line Sensor Array (ADC Threshold &gt; 180)</h2>
+      <div class="sensors">
+        <div class="s-box" id="ir-l">IR-LEFT<br><strong>0</strong></div>
+        <div class="s-box" id="ir-c">IR-CENTER<br><strong>0</strong></div>
+        <div class="s-box" id="ir-r">IR-RIGHT<br><strong>0</strong></div>
+      </div>
+
+      <h2>3. PID Controller & Base PWM Tuning</h2>
+      <div class="sliders">
+        <div class="slider-row"><span>Base Speed</span><input type="range" id="spd" min="60" max="220" value="135"><code id="spd-v">135</code></div>
+        <div class="slider-row"><span>Kp (Prop)</span><input type="range" id="kp" min="0.2" max="3.0" step="0.1" value="1.5"><code id="kp-v">1.5</code></div>
+        <div class="slider-row"><span>Ki (Integ)</span><input type="range" id="ki" min="0.00" max="0.20" step="0.01" value="0.02"><code id="ki-v">0.02</code></div>
+        <div class="slider-row"><span>Kd (Deriv)</span><input type="range" id="kd" min="0.0" max="2.5" step="0.1" value="0.9"><code id="kd-v">0.9</code></div>
+      </div>
+
+      <h2>4. Live Semantic IoT Telemetry (JSON-LD Stream)</h2>
+      <pre id="telemetry"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+const trackCanvas = document.createElement('canvas');
+trackCanvas.width = canvas.width;
+trackCanvas.height = canvas.height;
+const tctx = trackCanvas.getContext('2d', { willReadFrequently: true });
+
+const trackSel = document.getElementById('track-sel');
+const toggleBtn = document.getElementById('toggle-btn');
+const resetBtn = document.getElementById('reset-btn');
+const clearObsBtn = document.getElementById('clear-obs');
+const statePill = document.getElementById('state-pill');
+const telemetryEl = document.getElementById('telemetry');
+
+const sliders = {
+  spd: document.getElementById('spd'),
+  kp: document.getElementById('kp'),
+  ki: document.getElementById('ki'),
+  kd: document.getElementById('kd')
+};
+
+let running = true;
+let obstacles = [];
+let bot = { x: 350, y: 80, theta: 0, integral: 0, prevError: 0, pwmL: 0, pwmR: 0, distCm: 100 };
+
+function drawTrackGeometry(c, mode) {
+  c.fillStyle = '#06090f';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle grid
+  c.strokeStyle = '#101827';
+  c.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 35) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, canvas.height); c.stroke(); }
+  for (let y = 0; y < canvas.height; y += 35) { c.beginPath(); c.moveTo(0, y); c.lineTo(canvas.width, y); c.stroke(); }
+
+  c.strokeStyle = '#f8fafc';
+  c.lineWidth = 14;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+
+  if (mode === 'oval') {
+    c.ellipse(350, 220, 250, 140, 0, 0, Math.PI * 2);
+  } else if (mode === 'fig8') {
+    for (let t = 0; t <= Math.PI * 2 + 0.05; t += 0.04) {
+      const px = 350 + 260 * Math.sin(t);
+      const py = 220 + 135 * Math.sin(t) * Math.cos(t) * 1.9;
+      if (t === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+  } else {
+    c.moveTo(130, 90);
+    c.lineTo(570, 90);
+    c.quadraticCurveTo(630, 90, 630, 150);
+    c.lineTo(630, 210);
+    c.quadraticCurveTo(630, 255, 570, 255);
+    c.lineTo(250, 255);
+    c.quadraticCurveTo(200, 255, 200, 305);
+    c.quadraticCurveTo(200, 355, 260, 355);
+    c.lineTo(570, 355);
+    c.quadraticCurveTo(620, 355, 620, 390);
+    c.lineTo(130, 390);
+    c.quadraticCurveTo(80, 390, 80, 330);
+    c.lineTo(80, 140);
+    c.quadraticCurveTo(80, 90, 130, 90);
+  }
+  c.stroke();
+}
+
+function rebuildTrack() {
+  drawTrackGeometry(tctx, trackSel.value);
+}
+
+function resetBot() {
+  const mode = trackSel.value;
+  if (mode === 'oval') bot = { x: 350, y: 80, theta: 0, integral: 0, prevError: 0, pwmL: 0, pwmR: 0, distCm: 100 };
+  else if (mode === 'fig8') bot = { x: 350, y: 220, theta: 0.72, integral: 0, prevError: 0, pwmL: 0, pwmR: 0, distCm: 100 };
+  else bot = { x: 220, y: 90, theta: 0, integral: 0, prevError: 0, pwmL: 0, pwmR: 0, distCm: 100 };
+}
+
+function sampleIR(wx, wy) {
+  const ix = Math.max(0, Math.min(canvas.width - 1, Math.round(wx)));
+  const iy = Math.max(0, Math.min(canvas.height - 1, Math.round(wy)));
+  const d = tctx.getImageData(ix, iy, 1, 1).data;
+  return Math.round((d[0] + d[1] + d[2]) / 3); // 0..255 reflectance
+}
+
+function getSensorCoords() {
+  const lookAhead = 22;
+  const spread = 11;
+  const cx = bot.x + Math.cos(bot.theta) * lookAhead;
+  const cy = bot.y + Math.sin(bot.theta) * lookAhead;
+  const nx = -Math.sin(bot.theta);
+  const ny = Math.cos(bot.theta);
+  return {
+    left: { x: cx - nx * spread, y: cy - ny * spread },
+    center: { x: cx, y: cy },
+    right: { x: cx + nx * spread, y: cy + ny * spread }
+  };
+}
+
+function update(dt) {
+  Object.keys(sliders).forEach(k => {
+    document.getElementById(`${k}-v`).textContent = sliders[k].value;
+  });
+
+  // Ultrasonic obstacle check ahead
+  let minObs = 120;
+  obstacles.forEach(o => {
+    const dx = o.x - bot.x;
+    const dy = o.y - bot.y;
+    const dist = Math.hypot(dx, dy);
+    const angleDiff = Math.atan2(Math.sin(Math.atan2(dy, dx) - bot.theta), Math.cos(Math.atan2(dy, dx) - bot.theta));
+    if (Math.abs(angleDiff) < 0.65 && dist < minObs) minObs = Math.round(dist);
+  });
+  bot.distCm = minObs;
+
+  const s = getSensorCoords();
+  const vL = sampleIR(s.left.x, s.left.y);
+  const vC = sampleIR(s.center.x, s.center.y);
+  const vR = sampleIR(s.right.x, s.right.y);
+
+  updateSensorCard('ir-l', 'IR-LEFT', vL);
+  updateSensorCard('ir-c', 'IR-CENTER', vC);
+  updateSensorCard('ir-r', 'IR-RIGHT', vR);
+
+  const base = parseFloat(sliders.spd.value);
+  const kp = parseFloat(sliders.kp.value);
+  const ki = parseFloat(sliders.ki.value);
+  const kd = parseFloat(sliders.kd.value);
+
+  let state = 'LINE_TRACKING';
+  if (bot.distCm < 38) {
+    state = 'ULTRASONIC_HALT';
+    bot.pwmL = 0;
+    bot.pwmR = 0;
+    statePill.style.background = '#450a0a';
+    statePill.style.color = 'var(--err)';
+    statePill.style.borderColor = '#991b1b';
+  } else {
+    // Error: positive if line is to the right, negative if to the left
+    const error = (vR - vL) / 255;
+    bot.integral = Math.max(-2, Math.min(2, bot.integral + error * dt));
+    const derivative = (error - bot.prevError) / Math.max(dt, 0.008);
+    bot.prevError = error;
+
+    const turn = (kp * error + ki * bot.integral + kd * derivative) * 110;
+    bot.pwmL = Math.max(0, Math.min(255, Math.round(base + turn)));
+    bot.pwmR = Math.max(0, Math.min(255, Math.round(base - turn)));
+
+    const vLin = ((bot.pwmL + bot.pwmR) / 2) * 0.85;
+    const omega = (bot.pwmL - bot.pwmR) * 0.028;
+
+    bot.theta += omega * dt;
+    bot.x += Math.cos(bot.theta) * vLin * dt;
+    bot.y += Math.sin(bot.theta) * vLin * dt;
+
+    if (vL < 120 && vC < 120 && vR < 120) {
+      state = 'LINE_SEARCH_SWEEP';
+      statePill.style.background = '#451a03';
+      statePill.style.color = 'var(--warn)';
+      statePill.style.borderColor = '#92400e';
+    } else {
+      statePill.style.background = '#052e16';
+      statePill.style.color = 'var(--ok)';
+      statePill.style.borderColor = '#166534';
+    }
+  }
+  statePill.textContent = `STATE: ${state}`;
+
+  // Draw scene
+  ctx.drawImage(trackCanvas, 0, 0);
+
+  // Obstacles
+  obstacles.forEach(o => {
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.22)';
+    ctx.beginPath(); ctx.arc(o.x, o.y, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(o.x, o.y, 9, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Robot chassis (Fire Bird V differential footprint)
+  ctx.save();
+  ctx.translate(bot.x, bot.y);
+  ctx.rotate(bot.theta);
+  ctx.fillStyle = '#0ea5e9';
+  ctx.strokeStyle = '#e0f2fe';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-16, -13, 32, 26, 5);
+  ctx.fill();
+  ctx.stroke();
+  // Wheels
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(-10, -16, 14, 3);
+  ctx.fillRect(-10, 13, 14, 3);
+  ctx.restore();
+
+  // IR Probes
+  [s.left, s.center, s.right].forEach((pt, idx) => {
+    const val = [vL, vC, vR][idx];
+    ctx.fillStyle = val > 180 ? '#4ade80' : '#f43f5e';
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Semantic JSON-LD IoT Telemetry
+  telemetryEl.textContent = JSON.stringify({
+    "@context": "https://www.w3.org/ns/ssn/",
+    "@type": "sosa:ObservationCollection",
+    "platform": "FireBirdV-ATmega2560-Twin",
+    "fsmState": state,
+    "pose": { "x": Math.round(bot.x), "y": Math.round(bot.y), "headingDeg": Math.round((bot.theta * 180 / Math.PI) % 360) },
+    "irArrayADC": { "left": vL, "center": vC, "right": vR },
+    "ultrasonicCm": bot.distCm,
+    "actuatorPWM": { "leftMotor": bot.pwmL, "rightMotor": bot.pwmR }
+  }, null, 2);
+}
+
+function updateSensorCard(id, label, val) {
+  const el = document.getElementById(id);
+  el.innerHTML = `${label}<br><strong>${val}</strong>`;
+  el.classList.toggle('s-on', val > 180);
+}
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const idx = obstacles.findIndex(o => Math.hypot(o.x - x, o.y - y) < 22);
+  if (idx >= 0) obstacles.splice(idx, 1);
+  else obstacles.push({ x, y });
+});
+
+trackSel.addEventListener('change', () => { rebuildTrack(); resetBot(); });
+toggleBtn.onclick = () => { running = !running; toggleBtn.textContent = running ? 'Pause' : 'Resume'; };
+resetBtn.onclick = resetBot;
+clearObsBtn.onclick = () => { obstacles = []; };
+
+rebuildTrack();
+resetBot();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (running) update(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
